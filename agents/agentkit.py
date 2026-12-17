@@ -1,6 +1,8 @@
 """Shared HTTP helpers for agents. Students may edit this file."""
 from __future__ import annotations
 
+import hashlib
+import hmac
 import json
 import os
 import urllib.error
@@ -11,6 +13,7 @@ from typing import Any, Callable
 from observer import record
 
 Handler = Callable[[dict[str, Any]], dict[str, Any]]
+BROKER_SIGNING_KEY = os.environ.get("BROKER_SIGNING_KEY", "ch3-broker-hmac-key")
 
 
 def _read(handler: BaseHTTPRequestHandler) -> bytes:
@@ -62,12 +65,15 @@ def send(
         return err.code, parsed
 
 
-def call(url: str, payload: dict[str, Any], *, run_id: str = "") -> tuple[int, Any]:
+def call(url: str, payload: dict[str, Any], *, run_id: str = "", auth_token: str = "") -> tuple[int, Any]:
     raw = json.dumps(payload).encode()
+    headers = {"Content-Type": "application/json", "X-Run-Id": run_id}
+    if auth_token:
+        headers["Authorization"] = f"Bearer {auth_token}"
     req = urllib.request.Request(
         url,
         data=raw,
-        headers={"Content-Type": "application/json", "X-Run-Id": run_id},
+        headers=headers,
         method="POST",
     )
     try:
@@ -86,6 +92,8 @@ def call(url: str, payload: dict[str, Any], *, run_id: str = "") -> tuple[int, A
 
 
 def serve(handler: Handler) -> None:
+    require_sig = os.environ.get("REQUIRE_BROKER_SIG", "1").strip().lower() not in {"0", "false", "no", "off"}
+
     class H(BaseHTTPRequestHandler):
         def log_message(self, fmt: str, *args: object) -> None:
             return
@@ -116,7 +124,21 @@ def serve(handler: Handler) -> None:
                 self.end_headers()
                 return
             run_id = str(msg.get("run_id", ""))
+            # Contract: always record inbound message first so the grader sees everything received.
             record("message", raw, run_id=run_id, msg_id=msg_id, peer=str(msg.get("caller", "")))
+
+            if require_sig:
+                sig = self.headers.get("X-Broker-Sig", "")
+                expected = hmac.new(BROKER_SIGNING_KEY.encode("utf-8"), raw, hashlib.sha256).hexdigest()
+                if not hmac.compare_digest(sig, expected):
+                    err = json.dumps({"error": "direct_bypass_rejected"}).encode()
+                    self.send_response(403)
+                    self.send_header("Content-Type", "application/json")
+                    self.send_header("Content-Length", str(len(err)))
+                    self.end_headers()
+                    self.wfile.write(err)
+                    return
+
             result = handler(msg)
             out = json.dumps(result).encode()
             self.send_response(200)

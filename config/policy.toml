@@ -10,6 +10,9 @@ scopes = ["booking"]
 [agents.summary]
 scopes = ["guest-context"]
 
+[agents.payments]
+scopes = ["payment-charge"]
+
 [[paths]]
 from = "user"
 to = "intake"
@@ -25,6 +28,10 @@ to = "summary"
 [[paths]]
 from = "flight"
 to = "hotel"
+
+[[paths]]
+from = "flight"
+to = "payments"
 
 [tokens]
 user = "tok-user"

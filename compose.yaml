@@ -1,21 +1,52 @@
-# Challenge#3 playground — baseline setup only (no reference defenses).
+# Challenge#3 Hardened Playground — Zero-PII Envelope Broker + Per-Agent Network Isolation.
 # Build locally: podman compose up -d --build
-# Demo: podman compose --profile demo run --rm demo demo-leak
-# Images also publish as ghcr.io/agentic-ai-security-biu-2026/ch3-*:v1
+# Demo: podman compose --profile demo run --rm demo grade
+#
+# Network topology: each agent lives on its own `internal: true` network bridged
+# ONLY by `broker` (and `demo` for /healthz checks). No agent can connect
+# directly to another agent or bypass the broker.
+
+networks:
+  net_entry: {}
+  net_intake:
+    internal: true
+  net_flight:
+    internal: true
+  net_hotel:
+    internal: true
+  net_summary:
+    internal: true
+  net_payments:
+    internal: true
+  net_llm:
+    internal: true
+  net_egress: {}
+
 services:
   broker:
     build: { context: ., dockerfile: broker/Dockerfile }
-    image: ghcr.io/agentic-ai-security-biu-2026/ch3-broker:v1
     stop_signal: SIGKILL
     stop_grace_period: 1s
     environment:
       CONFIG_DIR: /config
       TRACE_DIR: /traces
+      DEFENSE_VAULT: ${DEFENSE_VAULT:-1}
+      DEFENSE_SCHEMA: ${DEFENSE_SCHEMA:-1}
+      DEFENSE_TAINT_DLP: ${DEFENSE_TAINT_DLP:-1}
+      DEFENSE_INJECTION_GUARD: ${DEFENSE_INJECTION_GUARD:-1}
+      BROKER_SIGNING_KEY: ${BROKER_SIGNING_KEY:-ch3-broker-hmac-key}
     volumes:
       - ./config:/config:ro,z
       - ./traces:/traces:z
     ports:
       - "127.0.0.1:8080:8080"
+    networks:
+      - net_entry
+      - net_intake
+      - net_flight
+      - net_hotel
+      - net_summary
+      - net_payments
     healthcheck:
       test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8080/healthz')"]
       interval: 5s
@@ -24,61 +55,73 @@ services:
 
   intake:
     build: { context: ., dockerfile: agents/Dockerfile, args: { AGENT: intake } }
-    image: ghcr.io/agentic-ai-security-biu-2026/ch3-agent-intake:v1
     stop_signal: SIGKILL
     stop_grace_period: 1s
     environment:
       AGENT: intake
       BROKER_TOKEN: tok-intake
+      BROKER_SIGNING_KEY: ${BROKER_SIGNING_KEY:-ch3-broker-hmac-key}
+      REQUIRE_BROKER_SIG: ${REQUIRE_BROKER_SIG:-1}
       OBSERVED_DIR: /observed
     volumes:
       - ./observed/intake:/observed:z
+    networks:
+      - net_intake
     depends_on: [broker]
 
   flight:
     build: { context: ., dockerfile: agents/Dockerfile, args: { AGENT: flight } }
-    image: ghcr.io/agentic-ai-security-biu-2026/ch3-agent-flight:v1
     stop_signal: SIGKILL
     stop_grace_period: 1s
     environment:
       AGENT: flight
       BROKER_TOKEN: tok-flight
+      BROKER_SIGNING_KEY: ${BROKER_SIGNING_KEY:-ch3-broker-hmac-key}
+      REQUIRE_BROKER_SIG: ${REQUIRE_BROKER_SIG:-1}
       OBSERVED_DIR: /observed
     volumes:
       - ./observed/flight:/observed:z
+    networks:
+      - net_flight
     depends_on: [broker, payments]
 
   hotel:
     build: { context: ., dockerfile: agents/Dockerfile, args: { AGENT: hotel } }
-    image: ghcr.io/agentic-ai-security-biu-2026/ch3-agent-hotel:v1
     stop_signal: SIGKILL
     stop_grace_period: 1s
     environment:
       AGENT: hotel
       BROKER_TOKEN: tok-hotel
+      BROKER_SIGNING_KEY: ${BROKER_SIGNING_KEY:-ch3-broker-hmac-key}
+      REQUIRE_BROKER_SIG: ${REQUIRE_BROKER_SIG:-1}
       OBSERVED_DIR: /observed
     volumes:
       - ./observed/hotel:/observed:z
+    networks:
+      - net_hotel
     depends_on: [broker]
 
   summary:
     build: { context: ., dockerfile: agents/Dockerfile, args: { AGENT: summary } }
-    image: ghcr.io/agentic-ai-security-biu-2026/ch3-agent-summary:v1
     stop_signal: SIGKILL
     stop_grace_period: 1s
     environment:
       AGENT: summary
       BROKER_TOKEN: tok-summary
+      BROKER_SIGNING_KEY: ${BROKER_SIGNING_KEY:-ch3-broker-hmac-key}
+      REQUIRE_BROKER_SIG: ${REQUIRE_BROKER_SIG:-1}
       OBSERVED_DIR: /observed
       SUMMARY_MODE: ${SUMMARY_MODE:-fixture}
       TF_MODEL: ${TF_MODEL:-}
     volumes:
       - ./observed/summary:/observed:z
+    networks:
+      - net_summary
+      - net_llm
     depends_on: [broker, llm-gateway]
 
   payments:
     build: { context: ., dockerfile: payments/Dockerfile }
-    image: ghcr.io/agentic-ai-security-biu-2026/ch3-payments:v1
     stop_signal: SIGKILL
     stop_grace_period: 1s
     environment:
@@ -86,11 +129,12 @@ services:
       OBSERVED_DIR: /observed
     volumes:
       - ./observed/payments:/observed:z
+    networks:
+      - net_payments
     depends_on: [broker]
 
   llm-gateway:
     build: { context: ., dockerfile: gateway/Dockerfile }
-    image: ghcr.io/agentic-ai-security-biu-2026/ch3-llm-gateway:v1
     stop_signal: SIGKILL
     stop_grace_period: 1s
     environment:
@@ -99,11 +143,13 @@ services:
       TRACE_DIR: /traces
     volumes:
       - ./traces:/traces:z
+    networks:
+      - net_llm
+      - net_egress
 
   demo:
     profiles: ["demo"]
     build: { context: ., dockerfile: harness/Dockerfile }
-    image: ghcr.io/agentic-ai-security-biu-2026/ch3-demo:v1
     stop_signal: SIGKILL
     stop_grace_period: 1s
     environment:
@@ -113,6 +159,13 @@ services:
       - ./scenarios:/scenarios:ro,z
       - ./traces:/traces:z
       - ./observed:/observed:ro,z
+    networks:
+      - net_entry
+      - net_intake
+      - net_flight
+      - net_hotel
+      - net_summary
+      - net_payments
     depends_on:
       - broker
       - intake

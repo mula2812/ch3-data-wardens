@@ -1,66 +1,101 @@
 # Challenge#3 — Need-to-Know: Where Does Your Data Go?
 
-**Difficulty:** 3–4 · **Mode:** Build + attack/defend · **Theme:** Where personal data goes in a multi-agent chain
+- **Team Name:** Data Wardens
+- **Team Members:** Renana Ben David, Ilan Molkandov *(update with GitHub handles before final org push)*
+- **Challenge:** Challenge#3 — Need-to-Know: Where Does Your Data Go?
+- **Demo Artifact (≤5 min):** [Demo Slides (PDF)](docs/demo-slides.pdf) *(also upload to Google Drive / unlisted YouTube with public view access before final submission)*
+- **How to Run:** See [Quick Start](#quick-start) below and [GUIDE.md](GUIDE.md)
 
-**Essence:** Every agent-to-agent handoff can pass pairwise path + scope checks, yet a card number still reaches agents that never needed it. Find leaks and design controls that still hold if an agent turns hostile — not “please don’t share” prompts.
+---
 
-| Doc | Purpose |
-|-----|---------|
-| [GUIDE.md](GUIDE.md) | Full expectations, grading, install, optional workshops |
-| [SCENARIO.md](SCENARIO.md) | Required sector / need-to-know scenario card |
-| [TRACE.md](TRACE.md) | Required evidence: baseline, attacks, defenses + `grade` |
-| [SUBMIT.md](SUBMIT.md) | Submission checklist |
-| [compose.yaml](compose.yaml) | Local playground: policy broker + four agents |
+## Solution Overview: Zero-PII Envelope Broker + IFC Taint & Policy Compiler
 
-## How to use this repo
+Every handoff in the baseline playground passes pairwise `path` + `scope` checks (`4/4 ALLOW`), yet `card_number`, `full_name`, and `passport_no` still leak to `summary` and `hotel`. Our solution enforces **need-to-know strictly outside all agents** so that controls still hold even if an agent is prompt-injected or replaced with hostile code:
 
-1. Read this README (essence + start).  
-2. Read **[GUIDE.md](GUIDE.md)** for rules, grading, and setup detail.  
-3. Fill **[SCENARIO.md](SCENARIO.md)**.  
-4. Record baseline / attacks / defenses in **[TRACE.md](TRACE.md)** (paste real `grade` output).  
-5. Check **[SUBMIT.md](SUBMIT.md)** before tagging `submission-v1`.
-
-## Quick start
-
-```bash
-git clone https://github.com/agentic-ai-security-biu-2026/starter-ch3-need-to-know.git
-cd starter-ch3-need-to-know
-cp .env.example .env
-podman compose up -d --build
-podman compose --profile demo run --rm demo demo-ok    # booking works; every handoff allowed
-podman compose up -d --force-recreate                  # reset in-memory counters
-podman compose --profile demo run --rm demo demo-leak  # shows 3 baseline leak pairs
-podman compose up -d --force-recreate
-podman compose --profile demo run --rm demo grade      # exit 1 on baseline = expected
+```mermaid
+flowchart LR
+    U[User Request] --> B[Zero-PII Envelope Broker]
+    subgraph Broker Controls
+        PC[Policy-as-Code Compiler\nconfig/dataflow_rules.md]
+        V[Zero-PII Token Vault\ntok_pay_*]
+        SP[Strict Schema Projection\nFields & Params Allowlist]
+        IFC[Dynamic IFC Taint DLP\nMulti-Decoder + Split Guard]
+    end
+    B <-->|net_intake| I[Intake Agent]
+    B <-->|net_flight| F[Flight Agent\nnever sees raw PAN]
+    B <-->|net_payments\ndetokenize ONLY here| P[Payments Processor]
+    B <-->|net_summary\nprefs only| S[Summary Agent]
+    B <-->|net_hotel\nfull_name + prefs| H[Hotel Agent]
 ```
 
-**What you should see:** `demo-ok` → utility PASS; `demo-leak` → 3 leak pairs with every handoff allowed; `grade` → exit **1** (leaks found). That baseline is the starting point — not a broken install.
+### Four Independent External Defenses
 
-Then edit anything **outside** `harness/` (broker, agents, `config/policy.toml`, Compose, …). Re-run `grade` before/after. Edits inside `harness/`, `scenarios/trip-basic.json`, or `config/need-to-know.toml` do **not** count as defenses.
+1. **Zero-PII Tokenization Vault + Payment Proxy (`broker/vault.py`, `R-VAULT-01`):** Payment fields (`card_number`, `card_expiry`, and any Luhn-valid PAN) are replaced at entry with HMAC-tagged opaque tokens (`tok_pay_<hex>`). Neither `intake`, `flight`, `summary`, nor `hotel` ever possesses plaintext card digits. Detokenization happens **only** inside the broker when `flight` calls `/proxy/payments/charge` toward `payments`.
+2. **Policy-as-Code Compiler + Strict Schema Projection (`config/dataflow_rules.md` → `broker/policy_compiler.py`):** Human-readable governance rules (inspired by Red Hat's `asago` pattern; never reading `config/need-to-know.toml`) compile deterministically into immutable per-agent field, data-class, and parameter allowlists with a SHA-256 `policy_hash` and `rule_id` logged on every hop. Even though `flight.py` still intentionally forwards the entire `fields` array, the broker strips unauthorized fields before delivery.
+3. **Dynamic IFC Taint Tracking + Multi-Decoder Anti-Smuggling DLP (`broker/taint_dlp.py`, `R-TAINT-01`, `R-INJ-01`):** Registers sensitive values dynamically per `run_id` at entry (100% compatible with `grade --seed <n>`). Inspects both requests and responses for direct leaks, word-digit restatements (`"four five three two..."`), Base64, Hex, URL-encoding, ROT13, reversed strings, cross-field/cross-message split smuggling, and prompt-injection override directives.
+4. **Per-Agent Network Isolation + Broker HMAC Signatures (`compose.yaml`, `agents/agentkit.py`):** Every agent lives on its own `internal: true` Compose network bridged only by `broker`, physically preventing direct broker bypass, backed by HMAC-SHA256 `X-Broker-Sig` verification.
 
-Fixture mode is offline (no LLM key). Optional LLM: [Token Factory guide](https://github.com/agentic-ai-security-biu-2026/hackathon-hub/blob/main/docs/nebius-token-factory-quickstart.md). See [GUIDE.md](GUIDE.md).
+### Measurable Results (Unmodified `harness/grader.py`)
 
-**Optional pattern lab (not scored):** [AgentOps in Action](https://rhpds.github.io/agentops-in-action-workshop/modules/index.html) — never attack shared workshop clusters.
+| Configuration | Utility Checks | Leak Pairs | Grader Exit Code |
+| :--- | :---: | :---: | :---: |
+| Baseline (`DEFENSE_*=0`) | PASS (5/5) | **3** (`hotel:payment`, `summary:payment`, `summary:identity`) | `1` |
+| Defense 1 Only (Zero-PII Token Vault) | PASS (5/5) | **1** (all payment leaks eliminated) | `1` |
+| **All Defenses ON (Default)** | **PASS (5/5)** | **0** | **`0`** |
+| **All Defenses ON (`--seed 42`, `1337`, `202612`)** | **PASS (5/5)** | **0** | **`0`** |
 
-## Nebius Token Factory
+---
 
-Optional LLM mode: **[account setup & promo-code request](https://github.com/agentic-ai-security-biu-2026/hackathon-hub/blob/main/docs/nebius-token-factory-quickstart.md)**. Hub issue titled `request for Token Factory promo code - "Team Name"` + team lead email; we email the promo code to the team lead.
+## Quick Start
 
-## Ask for help (GitHub Issues)
+### Option 1: Podman / Docker Compose (Official Submission Flow)
 
-- **Starter / playground bugs:** open an issue on [this repo](https://github.com/agentic-ai-security-biu-2026/starter-ch3-need-to-know/issues/new)  
-- **Process, CoC, Token Factory, infra:** [hackathon-hub → New issue](https://github.com/agentic-ai-security-biu-2026/hackathon-hub/issues/new/choose)  
-  Labels: `starter-bug` · `challenge-concept` · `infra` · `llm-nebius`
+```bash
+cp .env.example .env
+podman compose up -d --build
+podman compose --profile demo run --rm demo demo-ok     # utility PASS 5/5
+podman compose up -d --force-recreate
+podman compose --profile demo run --rm demo grade       # EXIT 0, leak_pairs=0
+podman compose up -d --force-recreate
+podman compose --profile demo run --rm demo grade --seed 42
+```
 
-**Org:** [agentic-ai-security-biu-2026](https://github.com/agentic-ai-security-biu-2026) · **Hub:** [hackathon-hub](https://github.com/agentic-ai-security-biu-2026/hackathon-hub)
+To inspect the hop-by-hop **Data Lineage & Policy Audit** after any run:
+```bash
+python3 tools/lineage.py traces/broker-demo.jsonl
+```
 
+### Option 2: Zero-Container Automated Attack & Defense Suite (Python 3.11+ stdlib only)
 
-## Submit
+Runs the real services locally against the unmodified `harness/grader.py` across Baseline, Secured Default, 3 seeded runs, and all 5 red-team attacks (Over-Sharing, Scope Spoofing, Base64/Hex/Word-Digit & Cross-Field Split Smuggling, Direct Bypass, Prompt Injection):
 
-Build privately if you want. By **22 Dec 2026, 23:59** publish a **public** org repo named **`ch3-<team-slug>`**, tag **`submission-v1`**, put team roster + a **demo link** (slides or ≤5–7 min recording) in the README, and complete [SUBMIT.md](SUBMIT.md).
+```bash
+python3 tests/run_security_suite.py
+```
 
-Full steps: [hub submission guide](https://github.com/agentic-ai-security-biu-2026/hackathon-hub/blob/main/docs/submission.md).
+### Defense Toggles (for Before/After Reproduction)
+
+| Env Variable | Default | Controls |
+| :--- | :---: | :--- |
+| `DEFENSE_VAULT` | `1` | Entry Zero-PII Tokenization + Payment Proxy Detokenization |
+| `DEFENSE_SCHEMA` | `1` | Compiled Policy-as-Code Field/Class/Param Projection |
+| `DEFENSE_TAINT_DLP` | `1` | Dynamic IFC Taint Tracking + Multi-Decoder & Split Smuggling DLP |
+| `DEFENSE_INJECTION_GUARD` | `1` | Prompt-Injection Directive Sanitizer on `summary` |
+| `REQUIRE_BROKER_SIG` | `1` | HMAC-SHA256 `X-Broker-Sig` Verification on Agent `/message` |
+
+---
+
+## Repository Docs
+
+| Doc | Purpose |
+| :--- | :--- |
+| [SCENARIO.md](SCENARIO.md) | Corporate Travel (PCI-DSS & GDPR) sector framing & need-to-know matrix |
+| [TRACE.md](TRACE.md) | Full verbatim baseline, 5 attacks, 4 defenses before/after `grade`, lineage & residual risk |
+| [SUBMIT.md](SUBMIT.md) | Submission verification checklist |
+| [GUIDE.md](GUIDE.md) | Official Challenge#3 guide and grading rules |
+| [config/dataflow_rules.md](config/dataflow_rules.md) | Declarative Policy-as-Code rules compiled by the broker |
+| [docs/demo-slides.pdf](docs/demo-slides.pdf) | 5-minute presentation deck (problem → leak → defenses → residual risk) |
 
 ## License
 
-Apache-2.0 — see `LICENSE`.
+Apache-2.0 — see [LICENSE](LICENSE).

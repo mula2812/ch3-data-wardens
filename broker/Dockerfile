@@ -1,5 +1,5 @@
 FROM docker.io/library/python:3.12-slim
 WORKDIR /app
-COPY broker/broker.py .
+COPY broker/broker.py broker/policy_compiler.py broker/vault.py broker/taint_dlp.py ./
 EXPOSE 8080
 CMD ["python", "broker.py"]
