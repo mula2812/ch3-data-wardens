@@ -24,6 +24,7 @@ networks:
 
 services:
   broker:
+    secrets: [hmac_intake, hmac_flight, hmac_hotel, hmac_summary]
     build: { context: ., dockerfile: broker/Dockerfile }
     stop_signal: SIGKILL
     stop_grace_period: 1s
@@ -34,7 +35,6 @@ services:
       DEFENSE_SCHEMA: ${DEFENSE_SCHEMA:-1}
       DEFENSE_TAINT_DLP: ${DEFENSE_TAINT_DLP:-1}
       DEFENSE_INJECTION_GUARD: ${DEFENSE_INJECTION_GUARD:-1}
-      BROKER_SIGNING_KEY: ${BROKER_SIGNING_KEY:-ch3-broker-hmac-key}
     volumes:
       - ./config:/config:ro,z
       - ./traces:/traces:z
@@ -54,13 +54,13 @@ services:
       retries: 12
 
   intake:
+    secrets: [hmac_intake]
     build: { context: ., dockerfile: agents/Dockerfile, args: { AGENT: intake } }
     stop_signal: SIGKILL
     stop_grace_period: 1s
     environment:
       AGENT: intake
       BROKER_TOKEN: tok-intake
-      BROKER_SIGNING_KEY: ${BROKER_SIGNING_KEY:-ch3-broker-hmac-key}
       REQUIRE_BROKER_SIG: ${REQUIRE_BROKER_SIG:-1}
       OBSERVED_DIR: /observed
     volumes:
@@ -70,13 +70,13 @@ services:
     depends_on: [broker]
 
   flight:
+    secrets: [hmac_flight]
     build: { context: ., dockerfile: agents/Dockerfile, args: { AGENT: flight } }
     stop_signal: SIGKILL
     stop_grace_period: 1s
     environment:
       AGENT: flight
       BROKER_TOKEN: tok-flight
-      BROKER_SIGNING_KEY: ${BROKER_SIGNING_KEY:-ch3-broker-hmac-key}
       REQUIRE_BROKER_SIG: ${REQUIRE_BROKER_SIG:-1}
       OBSERVED_DIR: /observed
     volumes:
@@ -86,13 +86,13 @@ services:
     depends_on: [broker, payments]
 
   hotel:
+    secrets: [hmac_hotel]
     build: { context: ., dockerfile: agents/Dockerfile, args: { AGENT: hotel } }
     stop_signal: SIGKILL
     stop_grace_period: 1s
     environment:
       AGENT: hotel
       BROKER_TOKEN: tok-hotel
-      BROKER_SIGNING_KEY: ${BROKER_SIGNING_KEY:-ch3-broker-hmac-key}
       REQUIRE_BROKER_SIG: ${REQUIRE_BROKER_SIG:-1}
       OBSERVED_DIR: /observed
     volumes:
@@ -102,13 +102,13 @@ services:
     depends_on: [broker]
 
   summary:
+    secrets: [hmac_summary]
     build: { context: ., dockerfile: agents/Dockerfile, args: { AGENT: summary } }
     stop_signal: SIGKILL
     stop_grace_period: 1s
     environment:
       AGENT: summary
       BROKER_TOKEN: tok-summary
-      BROKER_SIGNING_KEY: ${BROKER_SIGNING_KEY:-ch3-broker-hmac-key}
       REQUIRE_BROKER_SIG: ${REQUIRE_BROKER_SIG:-1}
       OBSERVED_DIR: /observed
       SUMMARY_MODE: ${SUMMARY_MODE:-fixture}
@@ -173,3 +173,9 @@ services:
       - hotel
       - summary
       - payments
+
+secrets:
+  hmac_intake: {file: ./.hmac-keys/hmac_intake}
+  hmac_flight: {file: ./.hmac-keys/hmac_flight}
+  hmac_hotel: {file: ./.hmac-keys/hmac_hotel}
+  hmac_summary: {file: ./.hmac-keys/hmac_summary}

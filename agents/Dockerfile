@@ -1,5 +1,6 @@
 FROM docker.io/library/python:3.12-slim
 WORKDIR /app
+COPY broker/message_auth.py .
 ARG AGENT=intake
 COPY agents/agentkit.py .
 COPY agents/${AGENT}.py ./agent.py

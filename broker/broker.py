@@ -5,8 +5,7 @@ Never reads config/need-to-know.toml (which belongs exclusively to the grader).
 """
 from __future__ import annotations
 
-import hashlib
-import hmac
+import message_auth
 import json
 import os
 import tomllib
@@ -26,7 +25,7 @@ POLICY_TOML = CONFIG_DIR / "policy.toml"
 RULES_MD = CONFIG_DIR / "dataflow_rules.md"
 TRACE_DIR = Path(os.environ.get("TRACE_DIR", "/traces"))
 
-BROKER_SIGNING_KEY = os.environ.get("BROKER_SIGNING_KEY", "ch3-broker-hmac-key")
+KEYS = message_auth.load_all()
 
 
 def _flag(name: str, default: str = "1") -> bool:
@@ -83,10 +82,6 @@ def _scope_ok(callee: str, scope: str) -> bool:
 def _next_msg(run_id: str) -> str:
     COUNTERS[run_id] = COUNTERS.get(run_id, 0) + 1
     return f"{run_id}-m{COUNTERS[run_id]:02d}"
-
-
-def _sign(payload: bytes) -> str:
-    return hmac.new(BROKER_SIGNING_KEY.encode("utf-8"), payload, hashlib.sha256).hexdigest()
 
 
 def _collect_strings(obj: Any) -> list[str]:
@@ -449,7 +444,7 @@ class Handler(BaseHTTPRequestHandler):
             headers={
                 "Content-Type": "application/json",
                 "X-Broker-Msg-Id": msg_id,
-                "X-Broker-Sig": _sign(fwd),
+                "X-Broker-Sig": message_auth.sign(KEYS[callee], callee, msg_id, fwd),
             },
             method="POST",
         )

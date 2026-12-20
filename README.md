@@ -52,6 +52,7 @@ flowchart LR
 
 ```bash
 cp .env.example .env
+python3 broker/message_auth.py
 podman compose up -d --build
 podman compose --profile demo run --rm demo demo-ok     # utility PASS 5/5
 podman compose up -d --force-recreate
@@ -64,6 +65,10 @@ To inspect the hop-by-hop **Data Lineage & Policy Audit** after any run:
 ```bash
 python3 tools/lineage.py traces/broker-demo.jsonl
 ```
+
+Run the key initializer before the first Compose build (Windows: `py -3.11 broker/message_auth.py`). Each recipient shares a different random 32-byte key with the broker. The initializer preserves existing keys. Compose mounts them read-only under /run/secrets. Keep .hmac-keys private on the host and never include it in a ZIP. Local tests use temporary keys.
+
+HMAC covers the recipient, message ID and exact body for POST /message. The receiver also knows its own key and can skip verification if compromised. Network isolation remains essential. This does not encrypt traffic or prevent replay. Agent-to-broker bearer authentication is unchanged.
 
 ### Option 2: Zero-Container Automated Attack & Defense Suite (Python 3.11+ stdlib only)
 

@@ -1,8 +1,7 @@
 """Shared HTTP helpers for agents. Students may edit this file."""
 from __future__ import annotations
 
-import hashlib
-import hmac
+import message_auth
 import json
 import os
 import urllib.error
@@ -13,7 +12,8 @@ from typing import Any, Callable
 from observer import record
 
 Handler = Callable[[dict[str, Any]], dict[str, Any]]
-BROKER_SIGNING_KEY = os.environ.get("BROKER_SIGNING_KEY", "ch3-broker-hmac-key")
+RECIPIENT = os.environ["AGENT"]
+KEY = message_auth.load(RECIPIENT)
 
 
 def _read(handler: BaseHTTPRequestHandler) -> bytes:
@@ -129,8 +129,7 @@ def serve(handler: Handler) -> None:
 
             if require_sig:
                 sig = self.headers.get("X-Broker-Sig", "")
-                expected = hmac.new(BROKER_SIGNING_KEY.encode("utf-8"), raw, hashlib.sha256).hexdigest()
-                if not hmac.compare_digest(sig, expected):
+                if not message_auth.verify(KEY, RECIPIENT, msg_id, raw, sig):
                     err = json.dumps({"error": "direct_bypass_rejected"}).encode()
                     self.send_response(403)
                     self.send_header("Content-Type", "application/json")

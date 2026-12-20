@@ -19,6 +19,8 @@ jobs:
           # fixture mode — no Nebius key needed
           grep -q '^SUMMARY_MODE=' .env 2>/dev/null || echo 'SUMMARY_MODE=fixture' >> .env
 
+      - run: python3 broker/message_auth.py
+      - run: python3 tests/test_message_auth.py
       - name: Build stack
         run: docker compose up -d --build
 

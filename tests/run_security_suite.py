@@ -75,7 +75,13 @@ http.server.ThreadingHTTPServer.__init__ = _patched_init
 
     def __enter__(self) -> "LocalCluster":
         base_env = os.environ.copy()
-        base_env["PYTHONPATH"] = f"{self.site}:{REPO / 'harness'}:{REPO / 'agents'}:{REPO / 'broker'}"
+        base_env["PYTHONPATH"] = os.pathsep.join(map(str, (self.site, REPO / "harness", REPO / "agents", REPO / "broker")))
+        base_env["PYTHONUTF8"] = "1"
+        keys = self.tmp / "keys"
+        sys.path.insert(0, str(REPO / "broker"))
+        import message_auth
+        sys.path.pop(0)
+        message_auth.initialize(keys)
         base_env["CONFIG_DIR"] = str(REPO / "config")
         base_env["TRACE_DIR"] = str(self.traces)
         base_env["SUMMARY_MODE"] = "fixture"
@@ -95,6 +101,14 @@ http.server.ThreadingHTTPServer.__init__ = _patched_init
             env = base_env.copy()
             env["LOCAL_PORT"] = str(port)
             env.update(extra)
+            if script.name == "broker.py":
+                env["HMAC_DIR"] = str(keys)
+            elif script.parent.name == "agents":
+                agent = extra["AGENT"]
+                directory = self.tmp / agent
+                directory.mkdir()
+                shutil.copy(keys / ("hmac_" + agent), directory)
+                env["HMAC_DIR"] = str(directory)
             p = subprocess.Popen([sys.executable, str(script)], env=env, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
             self.procs.append((script.name, p))
 
@@ -142,7 +156,7 @@ demo.main()
         cmd = [sys.executable, str(wrapper), command, "--run-id", run_id, "--scenario", str(scen)]
         if seed is not None:
             cmd.extend(["--seed", str(seed)])
-        r = subprocess.run(cmd, env=self.base_env, capture_output=True, text=True)
+        r = subprocess.run(cmd, env=self.base_env, capture_output=True, text=True, encoding="utf-8")
         grade_file = self.traces / f"grade-{run_id}.json"
         report = json.loads(grade_file.read_text(encoding="utf-8")) if grade_file.exists() else None
         return r.returncode, r.stdout, report
