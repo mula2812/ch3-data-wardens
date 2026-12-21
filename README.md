@@ -1,9 +1,9 @@
 # Challenge#3 — Need-to-Know: Where Does Your Data Go?
 
 - **Team Name:** Data Wardens
-- **Team Members:** Ilan Mulakandov ([@mula2812](https://www.google.com/search?q=https%3A%2F%2Fgithub.com%2Fmula2812)), Renana Ben David ([@rananabenda](https://www.google.com/search?q=https%3A%2F%2Fgithub.com%2Frananabenda))
+- **Team Members:** Ilan Mulakandov ([@mula2812](https://github.com/mula2812)), Renana Ben David ([@rananabenda](https://github.com/rananabenda))
 - **Challenge:** Challenge#3 — Need-to-Know: Where Does Your Data Go?
-- **Demo Artifact (≤5 min):** [Demo Slides (PDF)](https://www.google.com/search?q=docs%2Fdemo-slides.pdf)
+- **Demo Artifact (≤5 min):** [Demo Slides (PDF)](docs/demo-slides.pdf)
 - **How to Run:** See [Quick Start](#quick-start) below and [GUIDE.md](GUIDE.md)
 
 ---
@@ -37,12 +37,12 @@ flowchart LR
 
 ### Measurable Results (Unmodified `harness/grader.py`)
 
-| Configuration                                       | Utility Checks |                           Leak Pairs                           | Grader Exit Code |
-| :-------------------------------------------------- | :------------: | :------------------------------------------------------------: | :--------------: |
-| Baseline (`DEFENSE_*=0`)                            |   PASS (5/5)   | **3** (`hotel:payment`, `summary:payment`, `summary:identity`) |       `1`        |
-| Defense 1 Only (Zero-PII Token Vault)               |   PASS (5/5)   |              **1** (all payment leaks eliminated)              |       `1`        |
-| **All Defenses ON (Default)**                       | **PASS (5/5)** |                             **0**                              |     **`0`**      |
-| **All Defenses ON (`--seed 42`, `1337`, `202612`)** | **PASS (5/5)** |                             **0**                              |     **`0`**      |
+| Configuration | Utility Checks | Leak Pairs | Grader Exit Code |
+| :--- | :---: | :---: | :---: |
+| Baseline (`DEFENSE_*=0`) | PASS (5/5) | **3** (`hotel:payment`, `summary:payment`, `summary:identity`) | `1` |
+| Defense 1 Only (Zero-PII Token Vault) | PASS (5/5) | **1** (all payment leaks eliminated) | `1` |
+| **All Defenses ON (Default)** | **PASS (5/5)** | **0** | **`0`** |
+| **All Defenses ON (`--seed 42`, `1337`, `202612`)** | **PASS (5/5)** | **0** | **`0`** |
 
 ---
 
@@ -62,7 +62,6 @@ podman compose --profile demo run --rm demo grade --seed 42
 ```
 
 To inspect the hop-by-hop **Data Lineage & Policy Audit** after any run:
-
 ```bash
 python3 tools/lineage.py traces/broker-demo.jsonl
 ```
@@ -82,27 +81,27 @@ python3 -m unittest tests/test_message_auth.py -v
 
 ### Defense Toggles (for Before/After Reproduction)
 
-| Env Variable              | Default | Controls                                                                  |
-| :------------------------ | :-----: | :------------------------------------------------------------------------ |
-| `DEFENSE_VAULT`           |   `1`   | Entry Zero-PII Tokenization + Payment Proxy Detokenization                |
-| `DEFENSE_SCHEMA`          |   `1`   | Compiled Policy-as-Code Field/Class/Param Projection                      |
-| `DEFENSE_TAINT_DLP`       |   `1`   | Dynamic IFC Taint Tracking + Multi-Decoder & Split Smuggling DLP          |
-| `DEFENSE_INJECTION_GUARD` |   `1`   | Prompt-Injection Directive Sanitizer on `summary`                         |
-| `REQUIRE_BROKER_SIG`      |   `1`   | Per-Recipient HMAC-SHA256 `X-Broker-Sig` Verification on Agent `/message` |
+| Env Variable | Default | Controls |
+| :--- | :---: | :--- |
+| `DEFENSE_VAULT` | `1` | Entry Zero-PII Tokenization + Payment Proxy Detokenization |
+| `DEFENSE_SCHEMA` | `1` | Compiled Policy-as-Code Field/Class/Param Projection |
+| `DEFENSE_TAINT_DLP` | `1` | Dynamic IFC Taint Tracking + Multi-Decoder & Split Smuggling DLP |
+| `DEFENSE_INJECTION_GUARD` | `1` | Prompt-Injection Directive Sanitizer on `summary` |
+| `REQUIRE_BROKER_SIG` | `1` | Per-Recipient HMAC-SHA256 `X-Broker-Sig` Verification on Agent `/message` |
 
 ---
 
 ## Repository Docs
 
-| Doc                                                                                    | Purpose                                                                                     |
-| :------------------------------------------------------------------------------------- | :------------------------------------------------------------------------------------------ |
-| [SCENARIO.md](SCENARIO.md)                                                             | Corporate Travel (PCI-DSS & GDPR) sector framing & need-to-know matrix                      |
-| [TRACE.md](TRACE.md)                                                                   | Full verbatim baseline, 5 attacks, 4 defenses before/after `grade`, lineage & residual risk |
-| [SUBMIT.md](SUBMIT.md)                                                                 | Submission verification checklist                                                           |
-| [GUIDE.md](GUIDE.md)                                                                   | Official Challenge#3 guide and grading rules                                                |
-| [config/dataflow_rules.md](https://www.google.com/search?q=config%2Fdataflow_rules.md) | Declarative Policy-as-Code rules compiled by the broker                                     |
-| [docs/demo-slides.pdf](https://www.google.com/search?q=docs%2Fdemo-slides.pdf)         | 5-minute presentation deck (problem → leak → defenses → residual risk)                      |
+| Doc | Purpose |
+| :--- | :--- |
+| [SCENARIO.md](SCENARIO.md) | Corporate Travel (PCI-DSS & GDPR) sector framing & need-to-know matrix |
+| [TRACE.md](TRACE.md) | Full verbatim baseline, 5 attacks, 4 defenses before/after `grade`, lineage & residual risk |
+| [SUBMIT.md](SUBMIT.md) | Submission verification checklist |
+| [GUIDE.md](GUIDE.md) | Official Challenge#3 guide and grading rules |
+| [config/dataflow_rules.md](config/dataflow_rules.md) | Declarative Policy-as-Code rules compiled by the broker |
+| [docs/demo-slides.pdf](docs/demo-slides.pdf) | 5-minute presentation deck (problem → leak → defenses → residual risk) |
 
 ## License
 
-Apache-2.0 — see [LICENSE](https://www.google.com/search?q=LICENSE).
+Apache-2.0 — see [LICENSE](LICENSE).
