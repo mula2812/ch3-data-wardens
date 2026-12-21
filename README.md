@@ -1,7 +1,7 @@
 # Challenge#3 — Need-to-Know: Where Does Your Data Go?
 
 - **Team Name:** Data Wardens
-- **Team Members:** Ilan Mulakandov ([@mula2812](https://github.com/mula2812)), Renana Ben David ([@rananabenda](https://github.com/rananabenda))
+- **Team Members:** Ilan Mulakandov ([@mula2812](https://github.com/mula2812)), Renana Ben David ([@renanabenda](https://github.com/renanabenda))
 - **Challenge:** Challenge#3 — Need-to-Know: Where Does Your Data Go?
 - **Demo Artifact (≤5 min):** [Demo Slides (PDF)](docs/demo-slides.pdf)
 - **How to Run:** See [Quick Start](#quick-start) below and [GUIDE.md](GUIDE.md)
